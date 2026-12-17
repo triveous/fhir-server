@@ -1,0 +1,22 @@
+# Re-base an already published fhir-server image onto a patched Java runtime,
+# without rebuilding the application. The /app contents (main.war + OpenTelemetry
+# agent) are copied byte-for-byte from the source image.
+#
+# Why: iisc/fhir-server:v7.4.5 runs on gcr.io/distroless/java17-debian12 with
+# OpenJDK 17.0.13. IISc ISO requires Java >= 17.0.21. distroless java17-debian12
+# is still on 17.0.18; java17-debian13 ships 17.0.21.
+#
+# Build:
+#   docker build --platform linux/amd64 -f Dockerfile.rebase \
+#     --build-arg SOURCE_IMAGE=docker.io/iisc/fhir-server:v7.4.5 \
+#     -t docker.io/iisc/fhir-server:v7.4.5-jre17.0.21 .
+ARG SOURCE_IMAGE=docker.io/iisc/fhir-server:v7.4.5
+ARG RUNTIME_IMAGE=gcr.io/distroless/java17-debian13:nonroot
+
+FROM ${SOURCE_IMAGE} AS source
+
+FROM ${RUNTIME_IMAGE}
+USER 65532:65532
+WORKDIR /app
+COPY --from=source --chown=nonroot:nonroot /app /app
+ENTRYPOINT ["java", "--class-path", "/app/main.war", "-Dloader.path=main.war!/WEB-INF/classes/,main.war!/WEB-INF/,/app/extra-classes", "org.springframework.boot.loader.PropertiesLauncher"]
